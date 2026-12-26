@@ -1,0 +1,20 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Opens the current file at the current line in Android Studio, where
+      // Find Usages (Alt+F7) works for Kotlin.
+      "label": "Open in Android Studio",
+      // "process" runs the program directly instead of through a shell.
+      "type": "process",
+      // Default Windows install path. Change it if yours is somewhere else.
+      "command": "C:\\Program Files\\Android\\Android Studio\\bin\\studio64.exe",
+      // VS Code fills in ${lineNumber} and ${file} from the active editor.
+      "args": ["--line", "${lineNumber}", "${file}"],
+      // Don't pop up the terminal panel each time.
+      "presentation": { "reveal": "never" },
+      // Empty because there is no build output to scan for errors.
+      "problemMatcher": []
+    }
+  ]
+}
