@@ -2,3 +2,4 @@ captures/
 __pycache__/
 .venv/
 RingBridge/.idea/deploymentTargetSelector.xml
+RingBridge/.idea/emulatorDisplays.xml
