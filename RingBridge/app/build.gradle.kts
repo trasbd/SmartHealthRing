@@ -45,6 +45,8 @@ android {
 }
 
 dependencies {
+    // NEW: the shared code. "project" means a module in this build, not a download.
+    implementation(project(":trasbd-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

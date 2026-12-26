@@ -21,15 +21,16 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import com.trasbd.lib.LogFile
 import com.trasbd.lib.permission.PermissionModel
+// CHANGED: these two moved from ringbridge.ui to the shared library.
+import com.trasbd.lib.ui.model.PermissionUiModel
+import com.trasbd.lib.ui.theme.TrasbdTheme
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.ringbridge.permission.BluetoothPermission
 import com.trasbd.ringbridge.permission.HealthConnectPermission
 import com.trasbd.ringbridge.sync.SyncScheduler
 import com.trasbd.ringbridge.ui.MainScreen
-import com.trasbd.ringbridge.ui.model.PermissionUiModel
 import com.trasbd.ringbridge.ui.model.RingUiModel
 import com.trasbd.ringbridge.ui.model.SyncUiModel
-import com.trasbd.ringbridge.ui.theme.RingBridgeTheme
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -91,7 +92,8 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            RingBridgeTheme {
+            // CHANGED: was RingBridgeTheme. Same theme, renamed when it moved to the shared library.
+            TrasbdTheme {
                 // 2. COLLECT the flows from RingClient here
                 val isConnected by ring.isConnected.collectAsState()
                 val isReady by ring.isReady.collectAsState()

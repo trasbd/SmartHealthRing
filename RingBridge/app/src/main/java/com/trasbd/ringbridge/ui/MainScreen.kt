@@ -17,12 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+// CHANGED: these two moved from ringbridge.ui to the shared library.
+import com.trasbd.lib.ui.card.PermissionCard
+import com.trasbd.lib.ui.model.PermissionUiModel
 import com.trasbd.lib.uiLogger.LogConsole
 import com.trasbd.lib.uiLogger.UiLogger
-import com.trasbd.ringbridge.ui.card.PermissionCard
 import com.trasbd.ringbridge.ui.card.RingStatusCard
 import com.trasbd.ringbridge.ui.card.SyncCard
-import com.trasbd.ringbridge.ui.model.PermissionUiModel
 import com.trasbd.ringbridge.ui.model.RingUiModel
 import com.trasbd.ringbridge.ui.model.SyncUiModel
 

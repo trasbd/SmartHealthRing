@@ -17,7 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.trasbd.lib.permission.PermissionModel
-import com.trasbd.ringbridge.ui.StatusRow
+// CHANGED: moved from ringbridge.ui to the shared library.
+import com.trasbd.lib.ui.StatusRow
 import com.trasbd.ringbridge.ui.model.RingUiModel
 
 @Composable

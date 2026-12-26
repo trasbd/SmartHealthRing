@@ -13,6 +13,8 @@ import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Percentage
 import com.trasbd.lib.ILogger
 import com.trasbd.lib.LogFile
+// CHANGED: moved from this package to the shared library, so now it needs an import.
+import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.ringbridge.protocol.HealthSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
