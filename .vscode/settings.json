@@ -1,0 +1,8 @@
+{
+  // The app is Kotlin and is built in Android Studio, so stop VS Code's Java
+  // extension from trying to import the Gradle project.
+  "java.import.gradle.enabled": false,
+
+  // Don't look for Gradle tasks either. Run those from Android Studio.
+  "gradle.autoDetect": "off"
+}
