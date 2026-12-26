@@ -10,12 +10,20 @@ import java.time.LocalTime
 
 class UiLogger : ILogger {
 
+    private companion object {
+        const val MAX_LINES = 500
+    }
+
     private val _lines = mutableStateListOf<LogLine>()
     val lines: List<LogLine> = _lines
 
+    // CHANGED: synchronized, because lines can now arrive from more than one thread.
+    @Synchronized
     private fun addLine(level: String, tag: String, msg: String) {
         val ts = LocalTime.now().toString()
         _lines.add(LogLine(ts, level, "[$tag] $msg"))
+        // The process can now live for days, so only recent lines are kept
+        if (_lines.size > MAX_LINES) _lines.removeAt(0)
     }
 
     override fun d(tag: String, msg: String) {

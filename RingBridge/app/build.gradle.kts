@@ -67,6 +67,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.connect.client.v120alpha02)
+    // WorkManager: runs the background sync and restores it after a restart
+    implementation(libs.androidx.work.runtime.ktx)
 
 
 

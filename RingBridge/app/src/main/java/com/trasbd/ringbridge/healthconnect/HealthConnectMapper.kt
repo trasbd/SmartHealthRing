@@ -21,11 +21,24 @@ fun HealthSession.LiveHRSession.toHeartRateRecord(
     val durationMs = Duration.between(startTime, endTime).toMillis()
     val intervalMs = durationMs / heartValues.size
 
-    val samples = heartValues.mapIndexed { index, bpm ->
-        HeartRateRecord.Sample(
-            beatsPerMinute = bpm.toLong(),
-            time = startTime.plusMillis(intervalMs * index)
-        )
+    // CHANGED: was mapIndexed. The NotNull version leaves out any sample where the block gives
+    // null.
+    val samples = heartValues.mapIndexedNotNull { index, bpm ->
+        // NEW: Health Connect throws an error for a heart rate it doesn't accept. Catching it for
+        // each sample means one bad sample is left out, instead of losing the whole session.
+        try {
+            HeartRateRecord.Sample(
+                beatsPerMinute = bpm.toLong(),
+                time = startTime.plusMillis(intervalMs * index)
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    // NEW: every sample may have been left out above.
+    require(samples.isNotEmpty()) {
+        "LiveHRSession contains no usable heart rate samples"
     }
 
     return HeartRateRecord(

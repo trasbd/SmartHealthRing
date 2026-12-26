@@ -6,13 +6,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.result.ActivityResultLauncher
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.ILogger
 
 open class BluetoothPermissionModel(
     context: Context,
     permissionList: Array<String>,
     permissionLauncher: ActivityResultLauncher<Array<String>>,
-    logger: UiLogger
+    // CHANGED: was UiLogger. Any logger works now, so these lines reach the log file too.
+    logger: ILogger
 ) : PermissionModel<Array<String>>(
     context, permissionList, permissionLauncher, logger
 ) {

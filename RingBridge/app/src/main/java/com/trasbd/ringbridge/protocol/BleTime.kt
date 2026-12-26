@@ -4,6 +4,9 @@ package com.trasbd.ringbridge.protocol
 
 import com.trasbd.ringbridge.ble.RingClient
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Calendar
 
 @Suppress("unused")
@@ -15,6 +18,18 @@ object BleTime {
     val SET_TIME_GROUP = RingClient.decodeCmd(SET_TIME_CMD).first
     val SET_TIME_TYPE = RingClient.decodeCmd(SET_TIME_CMD).second
 
+
+    // NEW: replaces rawOffset, which ignores daylight saving and made summer records an hour late.
+    /**
+     * The ring stores its clock reading as seconds since 2000-01-01, with no time zone.
+     * Uses the offset in effect on the record's own date, so daylight saving is included.
+     */
+    fun decodeToEpochMillis(ringSeconds: Int, zone: ZoneId = ZoneId.systemDefault()): Long =
+        // ofEpochSecond needs an offset, and UTC (zero) leaves the ring's clock reading as it is.
+        // Then atZone says which time zone that reading was in.
+        LocalDateTime.ofEpochSecond(
+            ringSeconds.toLong() + RingClient.OFFSET_2000, 0, ZoneOffset.UTC
+        ).atZone(zone).toInstant().toEpochMilli()
 
     fun encode(instant: Instant = Instant.now()): ByteArray {
         val calendar = Calendar.getInstance().apply {
