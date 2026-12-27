@@ -4,9 +4,22 @@ __pycache__/
 RingBridge/.idea/deploymentTargetSelector.xml
 RingBridge/.idea/emulatorDisplays.xml
 
-# NEW: ignore jl_tools/ — firmware reverse-engineering tooling (cloned third-party
-# repos, the Ghidra install and its binaries, the downloaded Ghidra zip) and large
-# derived artifacts (decoded app.bin, OTA extracts, the Ghidra project). All are
-# reproducible from the firmware archives via the claude/ scripts, per
-# firmware_analysis.md, so they are kept out of the repository.
-jl_tools/
+# CHANGED: this was a blanket "jl_tools/" ignore. It now ignores only the heavy
+# and third-party parts of jl_tools, so the firmware images and the decoded
+# artifacts are tracked (they are small and the firmware is publicly available).
+# Still ignored: the Ghidra install and its zip (~1.4 GB together; the 544 MB zip
+# is over GitHub's 100 MB per-file limit), the regenerable Ghidra project, and the
+# three cloned third-party repos (they carry their own .git and are cited by URL
+# in firmware_analysis.md).
+jl_tools/ghidra_12.1.4_PUBLIC/
+jl_tools/ghidra_12.1.4.zip
+jl_tools/ghidra_proj/
+jl_tools/ghidra-jieli/
+jl_tools/pi32v2-isa/
+jl_tools/hlyflash/
+
+# NEW: the vendor phone app, not ring firmware — the 85 MB APK and its decompiled
+# sources are kept out (large footprint; the analysis cites what was found in it).
+SmartHealth_App/*.apk
+SmartHealth_App/sources/
+SmartHealth_App/*.jadx

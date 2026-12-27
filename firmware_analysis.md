@@ -68,8 +68,9 @@ verified byte-for-byte against the server's published MD5.
 | `test/firmware/R11M-APP-DFU-KEY1-V2.32.zip` | 422,725 | `f86f1fffa089b2a8a739282acbb15909` | vendor test channel |
 | `firmware/R11M-APP-DFU-KEY1-V2.32.zip` (public) | 422,725 | `f86f1fffa089b2a8a739282acbb15909` | identical to the test-channel 2.32 |
 
-Each archive contains a single `update.ufw` of 522,464 bytes. The archives
-themselves are not committed to this repository (vendor binaries; large).
+Each archive contains a single `update.ufw` of 522,464 bytes. The archives are
+committed under `SmartHealth_App/` (the firmware is publicly downloadable); the
+unpacked payloads and the decoded application are committed under `jl_tools/`.
 
 Whether the ring's running 2.32 is byte-identical to this downloaded 2.32 is
 **not known**: the ring's image was never read back off the device.
@@ -103,8 +104,8 @@ pass; overall result `VALID`.
 | 5 | 0xa1 | 0x7f800 | 0x90 (144) | `blimit.bin` | boot/limit block |
 | 6 | 0xff | 0x7f8a0 | 0x40 (64) | `tail.bin` | trailer |
 
-Extracted payloads are in `jl_tools/extracted_2.32/` and
-`jl_tools/extracted_2.34/` (not committed; reproducible from the archives).
+Extracted payloads are committed in `jl_tools/extracted_2.32/` and
+`jl_tools/extracted_2.34/` (also reproducible from the archives).
 
 ## flash.bin layout and the application-area decode
 
@@ -158,8 +159,8 @@ Confirmed results of decoding with `0x2f1b`:
 | `PRCT` | 0x0 | 294,912 | protect region descriptor |
 | `BTIF` / `EXIF` / `USERIF` / `USERSLEEP` | — | — | data partitions |
 
-The decoded application area is written to `jl_tools/flash_app_plain.bin`
-(reproducible; not committed). The script is `claude/crack_flash.py`.
+The decoded application area is committed as `jl_tools/flash_app_plain.bin`
+(also reproducible). The script is `claude/crack_flash.py`.
 
 This corrects an earlier working conclusion. Before the key was found, the health
 code was described as absent from every *readable* region — true as stated, but
@@ -459,9 +460,12 @@ Helper scripts are in the workspace `claude/` folder:
   `DecompOnly.java`, `DecompReal.java` — Ghidra headless recon, force-disassembly,
   and decompile attempts.
 
-External tooling (cloned/downloaded into `jl_tools/`, not committed): the
-`osteotek/hlyflash` unpacker (only its local `.ufw` parser and ENC primitive were
-used — no network, USB, or flashing paths), `jvitkauskas/pi32v2-isa`,
-`quarkslab/ghidra-jieli`, and Ghidra 12.1.4. Derived binaries
-(`flash_app_plain.bin`, the OTA extracts, the Ghidra project) are likewise not
-committed; they regenerate from the archives via the scripts above.
+Committed firmware artifacts: the `.ufw` archives (`SmartHealth_App/`), the
+unpacked payloads (`jl_tools/extracted_2.3x/`, including `flash.bin` and the
+`0xFFFF`-decoded `flash.bin.dec`), the decoded application
+(`jl_tools/flash_app_plain.bin`), and the extracted stack image
+(`ble_app_ota.body.bin`). External tooling is **not** committed and must be
+fetched separately: the `osteotek/hlyflash` unpacker (only its local `.ufw`
+parser and ENC primitive were used — no network, USB, or flashing paths),
+`jvitkauskas/pi32v2-isa`, `quarkslab/ghidra-jieli`, and Ghidra 12.1.4, along with
+the regenerable Ghidra project.
