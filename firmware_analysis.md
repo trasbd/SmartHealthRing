@@ -13,8 +13,10 @@ observed), or **open / not known**. The final section collects these.
 The ring runs on a **JieLi AC632N** Bluetooth SoC, whose CPU core is the JieLi
 **q32s** architecture. The vendor ships firmware as a `.ufw` container. That
 container is fully understood and unpacks cleanly. It holds two code-bearing
-artifacts: an OTA bundle (`ota.bin`) of JieLi stack/loader components delivered
-over Bluetooth, and the complete on-chip flash image (`flash.bin`).
+artifacts: the complete on-chip flash image (`flash.bin`), which includes the
+vendor health application, and an OTA bundle (`ota.bin`) of JieLi stack/loader
+components. The whole `.ufw` — both artifacts — is streamed to the ring over
+Bluetooth during an update (see "Firmware delivery (OTA)").
 
 The central result: **the ring's health/measurement application was located.**
 It is not in the BLE-OTA images; it is in the application area of `flash.bin`,
@@ -106,11 +108,13 @@ Extracted payloads are in `jl_tools/extracted_2.32/` and
 
 ## flash.bin layout and the application-area decode
 
-`flash.bin` is the complete on-chip flash image. It is **not** one of the images
-inside the BLE-delivered `ota.bin`; in JieLi devices it is the artifact written
-by the wired programming tool. The OTA traffic was not captured in this work, so
-the statement that `flash.bin` is not sent over Bluetooth rests on the package
-structure and JieLi's documented design, not on an observed transfer (inferred).
+`flash.bin` is the complete on-chip flash image, and it carries the vendor health
+application (see below). It is **not** one of the sub-images inside `ota.bin`,
+but it is a sibling member of the same `.ufw`, and that whole `.ufw` is streamed
+to the ring over Bluetooth during an update — so `flash.bin`, health application
+included, is delivered over the air (confirmed from the phone app; see "Firmware
+delivery (OTA)"). An earlier version of this analysis inferred that `flash.bin`
+reached the device only over a wired link; that is corrected.
 
 ### Boot area and directory (ENC `0xFFFF`)
 
@@ -258,6 +262,47 @@ framework, not vendor health code. Three lines of evidence:
    hardware sensor driver would leave. (The highest-count "external" targets are
    decode artifacts such as `0xffffffc4`.)
 
+## Firmware delivery (OTA)
+
+How firmware reaches the ring was established from the decompiled vendor phone
+application, not from a captured over-the-air transfer.
+
+**Transport — confirmed.** The phone app's `JLOTAManager`
+(`com.yucheng.ycbtsdk.jl`) sets `OTA_FILE_NAME = "update.ufw"` and hands the
+whole `update.ufw` to JieLi's `BluetoothOTA` library through
+`setFirmwareFilePath`, which streams the file to the ring over BLE. The complete
+`.ufw` is transmitted over the air.
+
+**Package contents — confirmed.** The streamed `.ufw` carries `flash.bin` (the
+full flash image, which includes the vendor health `app.bin` with the HX3605/PPG
+code), `ota.bin` (the five JieLi BT-stack sub-images, no health code), and the
+metadata members `isd_config.ini`, `script.ver`, `blimit.bin` (144 bytes) and
+`tail.bin` (64 bytes).
+
+**Update scope — confirmed and inferred.** Because the full `flash.bin`, health
+application included, travels inside the `.ufw` that is streamed over BLE, the
+entire application is OTA-deliverable; it is not limited to a stack section.
+Confirmed: the full image is transmitted. Inferred: the device applies the whole
+application region per JieLi's standard OTA design — the exact device-side
+apply-scope was not verified in the bootloader.
+
+**Signature / key gate — inferred, not yet proven.** The `.ufw` is very likely
+verified against a key before the ring applies it. The evidence: the metadata
+members `isd_config.ini` and `script.ver` remain high-entropy after the `0xFFFF`
+container unscramble, unlike `flash.bin` and `ota.bin` from the same package,
+which decoded — pointing to a different, key-based encoding; a 64-byte `tail.bin`
+(a signature-sized trailer) and a `blimit.bin` accompany the images; and the
+package is named `R11M-APP-DFU-KEY1`. The verification routine itself was not
+located in `uboot.boot` or the OTA code, so this remains an inference.
+
+**Consequence for custom firmware — analysis.** The vendor can push the whole
+application over the air, but a third party could not push a custom `.ufw` over
+BLE without the signing/encryption key: the ring would reject it. The route not
+closed by that gate is the wired JieLi USB download mode, where the chip ROM
+negotiates its own chip key and the `.ufw` signature check does not apply; that
+route is instead gated by physical access to the USB data lines on the ring.
+Whether the ring's charge contacts expose USB data is **not known**.
+
 ## The BLE protocol (from the client side)
 
 Fully understood from the working Python client (`ring4.py`, `live_test.py`),
@@ -383,10 +428,12 @@ done.
 - The SpO2 float constants `1000.0 / 99.0 / 69.5 / -1.0` (bit patterns).
 - The five OTA inner images and offsets; `ble_app_ota.bin` as JieLi stack/framework (strings, keyword scan, reference reach) and as plaintext code (81.9% linear decode under pi32v2).
 - The load base `0x01E00000` (10/10 string pointers resolve there).
+- Firmware delivery: the phone app streams the whole `update.ufw` to the ring over Bluetooth (decompiled `JLOTAManager`, `OTA_FILE_NAME = "update.ufw"`, `setFirmwareFilePath`), and that `.ufw` carries `flash.bin` with the vendor health `app.bin`.
 
 **Inferred (not directly observed)**
 - The CPU core being specifically **q32s** (module documentation; only `AC632N` is directly confirmed).
-- That `flash.bin` is written over a wired link and not over Bluetooth (package structure + JieLi design; OTA traffic not captured).
+- That the device applies the whole application region from an OTA `.ufw` per JieLi's standard design (the device-side apply-scope was not verified in the bootloader).
+- That the `.ufw` is verified against a key before the ring applies it — the metadata members `isd_config.ini` and `script.ver` stay high-entropy after the `0xFFFF` container unscramble (unlike `flash.bin` and `ota.bin`, which decoded), a 64-byte `tail.bin` and a `blimit.bin` accompany the images, and the package is named `…KEY1`; the verification routine itself was not located.
 - The individual roles of the SpO2 constants and that SpO2 uses a ratio-of-ratios method (standard method + the "Rv" string; exact formula not recovered).
 - The roles of OTA images 1, 2, 4, 5 (names + absence of health indicators).
 
@@ -397,6 +444,8 @@ done.
 - Whether the device's running 2.32 is byte-identical to the downloaded 2.32.
 - The contents/encoding of `cfg_tool.bin`, `VM`, the data partitions, `script.ver`, and the `isd_config.ini` key handling.
 - The HX3605 register-level driver and the exact algorithm-library version.
+- The `.ufw` signing/encryption key and the device-side verification routine (in `uboot.boot` or the OTA code).
+- Whether the ring's charge contacts expose USB data lines — the wired JieLi USB download route (which bypasses the `.ufw` signature gate) depends on this.
 
 ## Tools, artifacts, and reproduction
 
