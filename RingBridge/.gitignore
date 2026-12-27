@@ -7,9 +7,6 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-# NEW: the emulator window layout. Android Studio writes it for one computer, with local paths in
-# it, so it is of no use on another computer.
-/.idea/emulatorDisplays.xml
 .DS_Store
 /build
 /captures
