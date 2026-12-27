@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+
+	<!--固件升级-->
+	<key>url</key>
+	<string></string>
+	<key>bNo</key>
+	<string>1</string>
+	<key>sNo</key>
+	<string>0</string>
+	<key>autoUpdateVersion</key>
+	<string></string>
+	<key>allUpdateVersion</key>
+	<string></string>
+
+	<!--MAC 指定固件升级-->
+	<key>mac_url</key>
+	<string>https://staticpage.ycaviation.com/firmware/R11M-APP-DFU-KEY1-V2.34.zip</string>
+	<key>mac_bNo</key>
+	<string>2</string>
+	<key>mac_sNo</key>
+	<string>34</string>
+	<key>mac</key>
+	<string>07:29:00:13:D1:BC,07:29:00:14:22:31,07:35:00:04:D1:F6,07:35:00:04:15:CD,07:29:00:15:25:BF,07:29:00:11:CB:1C,07:35:00:04:E2:E7,51:C9:E9:D0:5D:C4,07:41:00:01:CB:EC,74:64:8C:1F:8E:FB,3A:31:62:8B:2E:34,07:35:00:04:C5:39,07:41:00:01:2C:E9,07:35:00:04:C0:98,07:29:00:12:84:DE,07:29:00:12:B6:A1,07:35:00:04:79:4C,BF:FF:6C:74:F5:95,B9:8B:5D:C3:CC:86,07:35:00:03:D4:5A,07:29:00:12:8E:83,07:41:00:02:1C:8D,07:35:00:04:87:2C,07:29:00:14:2C:B4,07:41:00:02:08:73,6E:A2:D6:D6:E4:62,07:29:00:14:D8:68,07:41:00:00:F6:87,13:BC:92:0B:68:7E,8B:B0:13:D6:00:64,07:29:00:13:B0:82,07:29:00:14:DB:06,07:41:00:01:CC:74,07:29:00:14:49:56,07:29:00:12:47:D7,07:35:00:04:03:55,16:35:F0:7C:B9:68,07:41:00:01:5B:F7,07:29:00:14:50:9B,07:41:00:01:D0:58,07:41:00:01:E0:4D,07:35:00:04:18:79,07:35:00:04:8C:22,07:29:00:12:E2:5C,07:35:00:04:71:AD,07:38:00:00:D2:15,79:37:36:5A:27:A4,91:92:96:20:3B:07,2F:48:08:0E:1B:34,07:35:00:04:33:4A,07:35:00:04:B6:18,07:41:00:01:EF:26,45:B9:7E:4B:3D:7C,07:29:00:13:73:83,07:29:00:14:FE:B2,07:35:00:04:C4:93,07:41:00:01:ED:7B,07:29:00:14:B0:8B,07:41:00:01:D6:A7,07:29:00:14:49:43,07:41:00:01:C1:99,5A:E6:BA:BA:69:FA,07:29:00:13:CB:62,07:29:00:13:84:15,EE:1B:57:53:4C:D3,07:35:00:04:52:74,07:35:00:03:91:DF,07:29:00:12:92:CD,07:29:00:14:01:A0,07:35:00:05:65:E1</string>
+
+	<!--算法升级-->
+	<key>algorithm_url</key>
+	<string></string>
+	<key>algorithm_bNo</key>
+	<string>0</string>
+	<key>algorithm_sNo</key>
+	<string>0</string>
+	<key>algorithm_autoUpdateVersion</key>
+	<string></string>
+	<key>algorithm_allUpdateVersion</key>
+	<string></string>
+
+	<!--MAC 指定算法升级-->
+	<key>mac_algorithm_url</key>
+	<string></string>
+	<key>mac_algorithm_bNo</key>
+	<string>0</string>
+	<key>mac_algorithm_sNo</key>
+	<string>0</string>
+	<key>mac_algorithm</key>
+	<string></string>
+
+	<!--TP升级-->
+	<key>tp_url</key>
+	<string></string>
+	<key>tp_bNo</key>
+	<string>0</string>
+	<key>tp_sNo</key>
+	<string>0</string>
+	<key>tp_autoUpdateVersion</key>
+	<string></string>
+	<key>tp_allUpdateVersion</key>
+	<string></string>
+
+	<!--MAC 指定TP升级-->
+	<key>mac_tp_url</key>
+	<string></string>
+	<key>mac_tp_bNo</key>
+	<string>0</string>
+	<key>mac_tp_sNo</key>
+	<string>0</string>
+	<key>mac_tp</key>
+	<string></string>
+
+</dict>
+</plist>
