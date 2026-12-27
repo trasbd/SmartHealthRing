@@ -9,7 +9,6 @@ import java.text.SimpleDateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 class HealthSession(logger: ILogger) {
     companion object {
@@ -17,7 +16,6 @@ class HealthSession(logger: ILogger) {
         const val HEALTH_GROUP = 5
         const val SLEEP_HEALTH_TYPE = 4
         const val ALL_HEALTH_TYPE = 9
-        val HEALTH_TYPES = intArrayOf(SLEEP_HEALTH_TYPE, 8, ALL_HEALTH_TYPE)
 
 
         const val HR_LIVE_CMD_GROUP = 3
@@ -26,6 +24,12 @@ class HealthSession(logger: ILogger) {
         val HR_LIVE_STOP_PAYLOAD = byteArrayOf(0x00, 0x00)
         const val HR_LIVE_GROUP = 6
         const val HR_LIVE_TYPE = 1
+
+        // NEW: the message the ring sends by itself when a live measurement is over. The payload is
+        // two bytes: which measurement (0 = heart rate, the same number as the second byte of the
+        // start command) and the result (1 = finished, 2 = failed, anything else = cancelled).
+        const val LIVE_RESULT_GROUP = 4
+        const val LIVE_RESULT_TYPE = 14
 
         const val HR_INTERVAL_GROUP = 1
         const val HR_INTERVAL_TYPE = 12
@@ -52,17 +56,54 @@ class HealthSession(logger: ILogger) {
     var blocks = mutableListOf<ByteArray>()
     var complete: Boolean = false
 
+    // NEW: when each entry in blocks arrived, in the same order. Only filled for live data.
+    private val arrivals = mutableListOf<Instant>()
+
+    // NEW: the second byte of the start command, which says what is being measured live.
+    private var liveKind: Byte? = null
+
     var start: Instant? = null
     var end: Instant? = null
 
-    fun ingest(group: Int, subtype: Int, payload: ByteArray) {
-        if ((HEALTH_TYPES.contains(subtype) && group == HEALTH_GROUP) ||
-            (group == HR_LIVE_CMD_GROUP && subtype == HR_LIVE_CMD_TYPE && healthType == null)
-        ) {
-            start = Instant.now()
-            healthType = RingClient.cmd(group, subtype)
-            blocks = mutableListOf()
-            complete = false
+    // NEW: RingClient collects and checks a history transfer, and only calls this if all of it
+    // arrived. So this class never sees a partial transfer, and only has to decode it.
+    /** Takes a complete, checked history transfer. [request] is the command that asked for it. */
+    fun load(request: Int, data: ByteArray) {
+        healthType = request
+        blocks = mutableListOf(data)
+        complete = true
+    }
+
+    // CHANGED: two parameters were added. The ring answers start and stop with the same bytes, so
+    // "sent" is needed to tell them apart. receivedAt has a default value, so callers can leave it
+    // out.
+    /**
+     * Takes one live packet.
+     * @param sent the payload of the command this packet answers, or null if it answers none
+     */
+    fun ingest(
+        group: Int,
+        subtype: Int,
+        payload: ByteArray,
+        sent: ByteArray? = null,
+        receivedAt: Instant = Instant.now()
+    ) {
+        // CHANGED: only live data comes in packet by packet now. History arrives through load().
+        if (group == HR_LIVE_CMD_GROUP && subtype == HR_LIVE_CMD_TYPE) {
+            // CHANGED: was "the first answer starts, the next one stops". The ring can now end a
+            // session first, and the answer to a later stop would then have started a new one.
+            if (sent == null) return
+            if (sent[0] == HR_LIVE_STOP_PAYLOAD[0]) {
+                finishLive(receivedAt)
+            } else if (healthType == null) {
+                // A second start during a session is ignored, so the readings so far are kept
+                start = receivedAt
+                healthType = RingClient.cmd(group, subtype)
+                liveKind = sent[1]
+                blocks = mutableListOf()
+                arrivals.clear()
+                complete = false
+            }
             return
         }
 
@@ -70,20 +111,27 @@ class HealthSession(logger: ILogger) {
             return
         }
 
-        if (group == HR_LIVE_CMD_GROUP && subtype == HR_LIVE_CMD_TYPE )
-        {
-            end = Instant.now()
-            complete = true
+        // NEW: the ring ended the measurement by itself. A result for another kind of measurement
+        // is ignored.
+        if (group == LIVE_RESULT_GROUP && subtype == LIVE_RESULT_TYPE) {
+            if (payload.firstOrNull() == liveKind) finishLive(receivedAt)
             return
         }
 
         blocks.add(payload)
-
-        if ((group == HEALTH_GROUP && subtype == END_SUBTYPE)) {
-            end = Instant.now()
-            complete = true
-        }
+        // NEW: the arrival time is kept, because the ring does not send a time with live readings.
+        arrivals.add(receivedAt)
     }
+
+    // NEW: shared by the stop answer and the ring's own result. Does nothing without a session.
+    private fun finishLive(at: Instant) {
+        if (healthType == null) return
+        end = at
+        complete = true
+    }
+
+    // NEW: an extension function. It adds toHex() to ByteArray, so you can write raw.toHex().
+    private fun ByteArray.toHex() = joinToString("") { "%02X".format(it) }
 
     fun parse(): Any {
         val type = healthType ?: throw IllegalStateException("No health session active")
@@ -105,12 +153,9 @@ class HealthSession(logger: ILogger) {
         return when (healthType) {
             RingClient.cmd(HEALTH_GROUP, SLEEP_HEALTH_TYPE) -> unpackSleepData(raw, healthType)
             RingClient.cmd(HEALTH_GROUP, ALL_HEALTH_TYPE) -> unpackHealthHistoryAll(raw, healthType)
-            RingClient.cmd(HR_LIVE_CMD_GROUP, HR_LIVE_CMD_TYPE) -> unpackLiveHRData(
-                raw,
-                healthType,
-                start,
-                end
-            )
+            // CHANGED: raw and healthType are no longer passed. raw joins all packets into one, which
+            // loses track of which reading arrived when.
+            RingClient.cmd(HR_LIVE_CMD_GROUP, HR_LIVE_CMD_TYPE) -> unpackLiveHRData(start, end)
 
             else -> throw NotImplementedError(
                 "Health type $healthType not implemented yet"
@@ -118,13 +163,9 @@ class HealthSession(logger: ILogger) {
         }
     }
 
-    @Suppress("unused")
-    private fun unpackLiveHRData(
-        raw: ByteArray,
-        healthType: Int,
-        start: Instant?,
-        end: Instant? = Instant.now()
-    ): LiveHRSession {
+    // CHANGED: raw and healthType were removed (see above), and so was @Suppress("unused"), since
+    // every parameter is used now.
+    private fun unpackLiveHRData(start: Instant?, end: Instant?): LiveHRSession {
 
         requireNotNull(start)
         requireNotNull(end)
@@ -132,7 +173,12 @@ class HealthSession(logger: ILogger) {
             "Live HR end must be after start (start=$start, end=$end)"
         }
 
-        return LiveHRSession(start, end, raw.map { it.toInt() and 0xFF })
+        // CHANGED: was only the list of values. zip pairs each packet with its arrival time, and
+        // flatMap joins the readings from all packets into one list.
+        val readings = blocks.zip(arrivals).flatMap { (block, time) ->
+            block.map { LiveReading(time, it.toInt() and 0xFF) }
+        }
+        return LiveHRSession(start, end, readings)
     }
 
 
@@ -140,10 +186,6 @@ class HealthSession(logger: ILogger) {
     fun unpackHealthHistoryAll(
         raw: ByteArray, healthType: Int
     ): HealthHistoryResult {
-
-
-        // Match Python: time.localtime().tm_gmtoff
-        val tzOffsetMs = TimeZone.getDefault().rawOffset.toLong()
 
         val records = mutableListOf<HealthHistoryRecord>()
 
@@ -158,7 +200,8 @@ class HealthSession(logger: ILogger) {
             val tsSec =
                 (raw[i].toInt() and 0xFF) or ((raw[i + 1].toInt() and 0xFF) shl 8) or ((raw[i + 2].toInt() and 0xFF) shl 16) or ((raw[i + 3].toInt() and 0xFF) shl 24)
 
-            val startTime = ((tsSec.toLong() + OFFSET_2000) * 1000L) - tzOffsetMs
+            // CHANGED: was rawOffset, which ignores daylight saving.
+            val startTime = BleTime.decodeToEpochMillis(tsSec)
 
             val startDateTime = dateFormat.format(Date(startTime))
 
@@ -190,6 +233,7 @@ class HealthSession(logger: ILogger) {
                     cvrrValue = cvrrValue,
                     tempIntValue = tempInt,
                     tempFloatValue = tempFloat,
+                    rawHex = raw.copyOfRange(i, i + recordLength).toHex(),
                 )
             )
 
@@ -202,8 +246,6 @@ class HealthSession(logger: ILogger) {
     }
 
     fun unpackSleepData(raw: ByteArray, healthType: Int): SleepResult {
-
-        val tzOffsetMs = TimeZone.getDefault().rawOffset.toLong()
 
         val sessions = mutableListOf<SleepSession>()
 
@@ -225,9 +267,11 @@ class HealthSession(logger: ILogger) {
             val endSec =
                 (raw[i + 8].toInt() and 0xFF) or ((raw[i + 9].toInt() and 0xFF) shl 8) or ((raw[i + 10].toInt() and 0xFF) shl 16) or ((raw[i + 11].toInt() and 0xFF) shl 24)
 
-            val startTime = ((startSec.toLong() + OFFSET_2000) * 1000L) - tzOffsetMs
+            // CHANGED: was rawOffset, which ignores daylight saving. Same for the end and stage
+            // times below.
+            val startTime = BleTime.decodeToEpochMillis(startSec)
 
-            val endTime = ((endSec.toLong() + OFFSET_2000) * 1000L) - tzOffsetMs
+            val endTime = BleTime.decodeToEpochMillis(endSec)
 
             val startDateTime = dateFormat.format(Date(startTime))
             val endDateTime = dateFormat.format(Date(endTime))
@@ -270,7 +314,9 @@ class HealthSession(logger: ILogger) {
             var wakeDuration = 0
 
             var segPtr = sessionStart + 20
-            val sessionEnd = sessionStart + sessionLen
+            // CHANGED: limited to the data received, so a bad length can't read past the end and
+            // crash.
+            val sessionEnd = minOf(sessionStart + sessionLen, length)
 
             while (segPtr + 8 <= sessionEnd) {
 
@@ -279,7 +325,7 @@ class HealthSession(logger: ILogger) {
                 val segSec =
                     (raw[segPtr + 1].toInt() and 0xFF) or ((raw[segPtr + 2].toInt() and 0xFF) shl 8) or ((raw[segPtr + 3].toInt() and 0xFF) shl 16) or ((raw[segPtr + 4].toInt() and 0xFF) shl 24)
 
-                val segTime = ((segSec.toLong() + OFFSET_2000) * 1000L) - tzOffsetMs
+                val segTime = BleTime.decodeToEpochMillis(segSec)
 
                 val dur =
                     (raw[segPtr + 5].toInt() and 0xFF) or ((raw[segPtr + 6].toInt() and 0xFF) shl 8) or ((raw[segPtr + 7].toInt() and 0xFF) shl 16)
@@ -317,7 +363,8 @@ class HealthSession(logger: ILogger) {
                     rapidEyeMovementTotal = remTotal,
                     sleepData = sleepSegments,
                     wakeCount = wakeCount,
-                    wakeDuration = wakeDuration
+                    wakeDuration = wakeDuration,
+                    rawHex = raw.copyOfRange(sessionStart, segPtr).toHex()
                 )
             )
 
@@ -329,8 +376,23 @@ class HealthSession(logger: ILogger) {
         )
     }
 
+    // NEW: an interface is a promise that a class has certain things. It lets RingClient ask when any
+    // kind of record ended, without knowing which kind it is.
+    /** What every kind of decoded history has in common. */
+    interface DecodedHistory {
+        /**
+         * When the newest record ended, such as when you woke up, or null if there are no records.
+         * This is about the person, not the transfer, which is already complete by now.
+         */
+        val newestRecordEnd: Long?
+    }
+
+    // NEW: one live value and when it arrived.
+    data class LiveReading(val time: Instant, val value: Int)
+
+    // CHANGED: heartValues was List<Int>, which had no times.
     data class LiveHRSession(
-        val startTime: Instant, val endTime: Instant, val heartValues: List<Int>
+        val startTime: Instant, val endTime: Instant, val heartValues: List<LiveReading>
     )
 
     data class HealthHistoryRecord(
@@ -344,11 +406,17 @@ class HealthSession(logger: ILogger) {
         val cvrrValue: Int,
         val tempIntValue: Int,
         val tempFloatValue: Int,
+        // NEW: the original bytes, written to the skipped log so a bad record can be decoded later.
+        val rawHex: String,
     )
 
     data class HealthHistoryResult(
         val code: Int = 0, val dataType: Int, val data: List<HealthHistoryRecord>
-    )
+    ) : DecodedHistory {
+        // NEW: "override" fulfils the interface. maxOfOrNull gives null for an empty list instead
+        // of crashing.
+        override val newestRecordEnd get() = data.maxOfOrNull { it.startTime }
+    }
 
     data class SleepSegment(
         val sleepType: Int,
@@ -369,12 +437,17 @@ class HealthSession(logger: ILogger) {
         val rapidEyeMovementTotal: Int,
         val sleepData: List<SleepSegment>,
         val wakeCount: Int,
-        val wakeDuration: Int
+        val wakeDuration: Int,
+        // NEW: the original bytes, for the skipped log.
+        val rawHex: String
     )
 
     data class SleepResult(
         val code: Int = 0, val dataType: Int, val data: List<SleepSession>
-    )
+    ) : DecodedHistory {
+        // NEW: same as for health, but sleep has a real end time.
+        override val newestRecordEnd get() = data.maxOfOrNull { it.endTime }
+    }
 
 
 }

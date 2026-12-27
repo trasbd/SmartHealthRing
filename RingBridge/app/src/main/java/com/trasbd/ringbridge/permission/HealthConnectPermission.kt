@@ -10,13 +10,14 @@ import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import com.trasbd.lib.permission.HealthConnectPermissionModel
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.ILogger
 
 class HealthConnectPermission(
     context: Context,
     client: HealthConnectClient,
     permissionLauncher: ActivityResultLauncher<Set<String>>,
-    logger: UiLogger
+    // CHANGED: was UiLogger. Any logger works now, so these lines reach the log file too.
+    logger: ILogger
 ) : HealthConnectPermissionModel(
     context, setOf(
         // Steps

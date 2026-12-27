@@ -45,6 +45,8 @@ android {
 }
 
 dependencies {
+    // NEW: the shared code. "project" means a module in this build, not a download.
+    implementation(project(":trasbd-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -67,6 +69,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.connect.client.v120alpha02)
+    // WorkManager: runs the background sync and restores it after a restart
+    implementation(libs.androidx.work.runtime.ktx)
 
 
 

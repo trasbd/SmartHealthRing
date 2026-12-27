@@ -95,6 +95,23 @@ The Android project exists primarily as a **development + validation tool**.
 
 This app is intentionally simple and debug-oriented.
 
+### Getting the Code
+
+The app uses a shared library, [trasbd-android-lib](https://github.com/trasbd/trasbd-android-lib),
+as a Git submodule in `RingBridge/trasbd-lib`. Clone both together:
+
+```bash
+git clone --recurse-submodules https://github.com/trasbd/SmartHealthRing.git
+```
+
+If you already cloned it and that folder is empty or missing:
+
+```bash
+git submodule update --init
+```
+
+Then open the `RingBridge/` folder in Android Studio.
+
 ---
 
 ## Protocol Notes

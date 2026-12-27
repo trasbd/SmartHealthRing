@@ -5,10 +5,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- The logs hold health readings -->
+        <exclude domain="file" path="logs/" />
     </cloud-backup>
     <!--
     <device-transfer>

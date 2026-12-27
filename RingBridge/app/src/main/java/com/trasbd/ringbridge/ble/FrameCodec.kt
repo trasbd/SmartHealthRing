@@ -1,15 +1,19 @@
 package com.trasbd.ringbridge.ble
 
-import kotlinx.coroutines.sync.Mutex
-
 object FrameCodec {
-
-    val rxMutex = Mutex()
 
     var rxBuffer: ByteArray? = null
     var rxFragmented: Boolean = false
 
     const val MTU = 185 // match Python
+
+    // CHANGED: rxMutex is gone. RingClient now handles every packet on the main thread, one at a
+    // time.
+    /** Drops a half-received frame, so it can't be joined to one from the next connection. */
+    fun reset() {
+        rxBuffer = null
+        rxFragmented = false
+    }
 
     fun reassembleFrame(data: ByteArray): ByteArray? {
         if (data.size < 4) return null
@@ -85,25 +89,6 @@ object FrameCodec {
         out[5 + payload.size] = ((crc shr 8) and 0xFF).toByte()
 
         return out
-    }
-
-    private fun crc16Ycbt(data: ByteArray, seed: Int = 0xFFFF): Int {
-        var s = seed and 0xFFFF
-
-        for (b in data) {
-            val byte = b.toInt() and 0xFF
-
-            val swapped = ((s shl 8) and 0xFF00) or ((s ushr 8) and 0x00FF)
-            var s2 = swapped xor byte
-
-            s2 = s2 xor ((s2 and 0xFF) ushr 4)
-            val s3 = s2 xor ((s2 shl 12) and 0xFFFF)
-
-            s = s3 xor (((s3 and 0xFF) shl 5) and 0xFFFF)
-            s = s and 0xFFFF
-        }
-
-        return s
     }
 
     @Suppress("unused")
