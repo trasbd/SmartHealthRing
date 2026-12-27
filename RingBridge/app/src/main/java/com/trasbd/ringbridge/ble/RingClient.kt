@@ -348,7 +348,11 @@ class RingClient(
                 // once, above.
                 1 -> handleGroup1(subtype, payload)
                 2 -> handleGroup2(subtype, payload)
-                3 -> handleGroup3(subtype, payload)
+                // CHANGED: also passes what was sent, because the ring answers start and stop alike.
+                // It is null when this packet does not answer the command in flight.
+                3 -> handleGroup3(subtype, payload, if (popped) head?.payload else null)
+                // NEW: messages the ring sends by itself. They used to be ignored.
+                HealthSession.LIVE_RESULT_GROUP -> handleGroup4(subtype, payload)
                 // CHANGED: only called once the whole answer is in and checked. An end packet that
                 // nothing was waiting for is ignored, and the ring still has those records.
                 HealthSession.HEALTH_GROUP -> if (popped && head != null) handleHistory(head.cmd)
@@ -374,13 +378,28 @@ class RingClient(
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun handleGroup3(subtype: Int, payload: ByteArray) {
+    // CHANGED: sent was added, and is passed on to the session.
+    private fun handleGroup3(subtype: Int, payload: ByteArray, sent: ByteArray?) {
         when (subtype) {
             HealthSession.HR_LIVE_CMD_TYPE -> {
-                handleHealth(HealthSession.HR_LIVE_CMD_GROUP, subtype, payload)
+                handleHealth(HealthSession.HR_LIVE_CMD_GROUP, subtype, payload, sent)
             }
 
             else -> throw NotImplementedError("Group 3 subtype")
+        }
+    }
+
+    // NEW: without this, a session the ring had ended stayed open until Stop HR was pressed, and
+    // every sync was skipped until then.
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    private fun handleGroup4(subtype: Int, payload: ByteArray) {
+        when (subtype) {
+            HealthSession.LIVE_RESULT_TYPE -> {
+                handleHealth(HealthSession.LIVE_RESULT_GROUP, subtype, payload)
+            }
+
+            // Not an error, because the ring can send these at any time without being asked
+            else -> logger.d("RingBridge", "Group 4 subtype $subtype ignored")
         }
     }
 
@@ -639,17 +658,25 @@ class RingClient(
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun handleHealth(group: Int, subtype: Int, payload: ByteArray) {
+    // CHANGED: sent was added. The default of null means callers without a command can leave it out.
+    private fun handleHealth(
+        group: Int, subtype: Int, payload: ByteArray, sent: ByteArray? = null
+    ) {
         val session = healthSession ?: HealthSession(logger).also {
             healthSession = it
         }
 
-        session.ingest(group, subtype, payload)
+        session.ingest(group, subtype, payload, sent)
 
         // CHANGED: the parsing and saving that used to be in this block moved to save(), because
         // history data needs it too.
         if (session.complete) {
             healthSession = null
+            // NEW: a measurement can end before the first reading, and then there is nothing to save.
+            if (session.blocks.isEmpty()) {
+                logger.w("RingBridge", "Live session ended without any readings")
+                return
+            }
             save(session)
         }
     }
