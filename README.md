@@ -1,6 +1,6 @@
-# R99 / 8AEC Smart Ring – Python + Android Tools
+# R99 Smart Ring – Python + Android Tools
 
-This repository contains **reverse-engineered tools** for interacting with an **R99 / 8AEC Smart Ring** (the type commonly used with the *SmartHealth* / *RWFit* style apps).
+This repository contains **reverse-engineered tools** for interacting with an **R99  Smart Ring** (the type commonly used with the *SmartHealth* / *RWFit* style apps).
 
 It includes:
 - 🐍 **Python code** for connecting to the ring over BLE, sending commands, and decoding raw health data
@@ -10,6 +10,8 @@ It includes:
 >
 > This project is **unofficial**, **unsupported**, and **not affiliated** with the device manufacturer or the SmartHealth app.  
 > Everything here is based on reverse-engineering BLE traffic and decompiled app logic.
+>
+> Vendor firmware included under `SmartHealth_App/` and `jl_tools/` is third-party and is **not** covered by this repository's MIT license — see [`FIRMWARE_NOTICE.md`](FIRMWARE_NOTICE.md).
 
 ---
 
