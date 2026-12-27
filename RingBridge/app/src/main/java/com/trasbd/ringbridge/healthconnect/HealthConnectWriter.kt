@@ -98,6 +98,11 @@ class HealthConnectWriter(
             if (end < now) {
                 // CHANGED: the { } block builds the record, but it only runs when add() calls
                 // record(). That puts it inside the try, so add() can catch the error.
+                // CHANGED: blood oxygen (SpO2) is saved again after being commented out for a short time.
+                // The ring firmware contains an SpO2 calculation that uses the optical sensor, see
+                // firmware_analysis.md. One question is still open: in the stored 10-minute readings, the
+                // same heart rate always comes with the same SpO2. Only readings with a heart rate of 0
+                // do not follow that pattern.
                 add("blood oxygen", session.ooValue) {
                     OxygenSaturationRecord(
                         start, null, Percentage(session.ooValue.toDouble()), metadata("spo2", session.startTime)
@@ -107,16 +112,26 @@ class HealthConnectWriter(
                     val samples = listOf(HeartRateRecord.Sample(start, session.heartValue.toLong()))
                     HeartRateRecord(start, null, end, null, samples, metadata("hr", session.startTime))
                 }
-                add("HRV", session.hrvValue) {
-                    HeartRateVariabilityRmssdRecord(
-                        start, null, session.hrvValue.toDouble(), metadata("hrv", session.startTime)
-                    )
-                }
-                add("respiratory rate", session.respiratoryRateValue) {
-                    RespiratoryRateRecord(
-                        start, null, session.respiratoryRateValue.toDouble(), metadata("resp", session.startTime)
-                    )
-                }
+                // CHANGED: HRV (heart rate variability) was saved here and is now commented out. In 215
+                // records it always stayed between 37 and 46 with no link to heart rate, so it does not
+                // look like a real measurement, although this is not proven. The value is still decoded in
+                // HealthSession, so removing the // below is enough to save it again. The
+                // HeartRateVariabilityRmssdRecord import is kept for the same reason.
+                // add("HRV", session.hrvValue) {
+                //     HeartRateVariabilityRmssdRecord(
+                //         start, null, session.hrvValue.toDouble(), metadata("hrv", session.startTime)
+                //     )
+                // }
+                // CHANGED: respiratory rate was saved here and is now commented out. In 215 records, every
+                // repeated heart rate always came with the same respiratory rate (about a fifth of it), so
+                // the ring appears to calculate the value instead of measuring it. The value is still
+                // decoded in HealthSession, so removing the // below is enough to save it again. The
+                // RespiratoryRateRecord import is kept for the same reason.
+                // add("respiratory rate", session.respiratoryRateValue) {
+                //     RespiratoryRateRecord(
+                //         start, null, session.respiratoryRateValue.toDouble(), metadata("resp", session.startTime)
+                //     )
+                // }
             // CHANGED: records dated in the future used to be dropped silently, then deleted from
             // the ring.
             } else problems.add("time is in the future")
