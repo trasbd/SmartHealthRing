@@ -3,3 +3,10 @@ __pycache__/
 .venv/
 RingBridge/.idea/deploymentTargetSelector.xml
 RingBridge/.idea/emulatorDisplays.xml
+
+# NEW: ignore jl_tools/ — firmware reverse-engineering tooling (cloned third-party
+# repos, the Ghidra install and its binaries, the downloaded Ghidra zip) and large
+# derived artifacts (decoded app.bin, OTA extracts, the Ghidra project). All are
+# reproducible from the firmware archives via the claude/ scripts, per
+# firmware_analysis.md, so they are kept out of the repository.
+jl_tools/
