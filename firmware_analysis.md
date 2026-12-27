@@ -6,7 +6,9 @@ the ring; every step reads files already on disk.
 
 Each claim below is labelled **confirmed by test** (produced by running a tool
 against a file on disk), **inferred** (reasoned from evidence, not directly
-observed), or **open / not known**. The final section collects these.
+observed), **observed** (a pattern seen in stored device data, used only in
+"Measurement authenticity"), or **open / not known**. The final section collects
+these.
 
 ## Summary
 
@@ -171,8 +173,8 @@ been read, and the health application is in it.
 
 The decoded `app.bin` contains the custom GATT service and the measurement code.
 Evidence is from plaintext debug/format strings and confirmed constants; the
-inner algorithm itself was not decompiled (see "Why the exact formula was not
-recovered").
+inner algorithm itself was not decompiled (see "The SpO2 constants, and why the
+exact formula was not recovered").
 
 ### Custom GATT service present
 
@@ -501,6 +503,11 @@ recorded in the client's `HealthConnectWriter` comments.
 - The individual roles of the SpO2 constants and that SpO2 uses a ratio-of-ratios method (standard method + the "Rv" string; exact formula not recovered).
 - The roles of OTA images 1, 2, 4, 5 (names + absence of health indicators).
 
+**Observed (patterns in 215 stored device records, not firmware facts)**
+- Passively-logged SpO2 is deterministic in heart rate (equal heart rate yields equal SpO2, except at heart rate 0).
+- HRV stayed in a narrow 37–46 band with no correlation to heart rate, so it does not behave like a live measurement.
+- Respiratory rate is approximately heart-rate / 5 and constant for a given heart rate.
+
 **Open / not known**
 - The exact HR / SpO2 / BP / sleep algorithms — the vendor library was not decompiled (blocked by incomplete q32s tooling).
 - Whether any computation happens inside the HX3605 chip rather than the MCU library.
@@ -518,7 +525,7 @@ Helper scripts are in the workspace `claude/` folder:
 - `crack_flash.py` — brute-forces the `flash.bin` application key and decodes it.
 - `find_refs.py` — locates the measurement functions by string-pointer search.
 - `search_frames.py`, `crc_hunt.py` — OTA image searches (frame headers, CRC shape).
-- `disasm_window.py`, `sweep_disasm.py` — flat (pi32v2-isa) disassembly.
+- `disasm_window.py` — flat (pi32v2-isa) disassembly.
 - `JlRecon.java`, `RegionScan.java`, `ForceDisasm.java`, `DecompSites.java`,
   `DecompOnly.java`, `DecompReal.java` — Ghidra headless recon, force-disassembly,
   and decompile attempts.
