@@ -418,6 +418,69 @@ Reading the literal algorithm would require either completing the q32s SLEIGH or
 hand-reading the flat disassembly past each undecodable instruction. Neither was
 done.
 
+## Measurement authenticity
+
+This section assesses whether the ring genuinely derives its values from the
+sensor. It combines confirmed firmware facts with empirical observation of stored
+data; each point is labelled accordingly. "Observed" marks a pattern seen in
+device data — 215 stored 10-minute records read by the RingBridge client — as
+distinct from a firmware fact. Genuine derivation is a separate question from
+clinical accuracy.
+
+**Overall — genuine derivation (analysis on confirmed facts).** The firmware is
+built to derive values from the sensor, not to fabricate them. The strongest
+evidence is structural: a real HX3605 driver reads three PPG channels
+(Green/Red/IR) and the accelerometer, and wear-detection with SNR/signal-quality
+gating suppresses output when no finger is present or the signal is poor —
+behaviour a placeholder or random generator would not implement. Confirmed: the
+driver, the three channels, and the wear/SNR gating are located in the decoded
+app.
+
+**Heart rate — most solid.** Direct PPG beat detection. It is the primary sensor
+output, and the other metrics correlate against it. The pipeline is confirmed in
+firmware.
+
+**SpO2 — real optical algorithm, with an empirical caveat.** The firmware
+contains a genuine Red/IR ratio-of-ratios computation (confirmed: the float
+constants 1000.0 / 99.0 / 69.5 / -1.0). However, in stored history the
+passively-logged SpO2 is deterministic in heart rate — an equal heart rate yields
+an equal SpO2, except at heart rate 0 (observed across the 215 records). The
+likely reading (inferred, not proven): the optical calculation runs during an
+active, on-demand SpO2 measurement, while passive background logging emits a
+heart-rate-keyed value. Implication: a stored or passive SpO2 value may not be
+independently optical.
+
+**Blood pressure — real on-device computation; accuracy is the open question.** A
+blood-pressure function with DSP operations is located in the decoded app
+(confirmed), so the value is computed on-device from the sensor pipeline, in
+keeping with the rest of the measurement path. The open question is accuracy, not
+authenticity: cuffless PPG blood pressure is the least reliable metric in the
+industry, and such implementations are commonly anchored to a user-entered
+calibration baseline, so part of the output may be baseline-driven (inferred).
+
+**HRV — a genuine field, not verified as a live measurement.** Heart-rate
+variability (as pulse-rate variability) is carried in the health records: the
+real-time blood-pressure record's hrv byte, `hrvValue` and `cvrrValue` in the
+all-health history, and `hrvInteger`/`hrvFloat` in the stress record. It is a
+real emitted field, not merely a string: the decoded firmware contains no
+`hrv`/`rr`/ECG strings, yet the value is emitted as an unlabelled numeric field
+inside the combined records, so a string's absence is not the value's absence.
+Observed: across the 215 records the value stayed in a narrow 37–46 band with no
+correlation to heart rate, so it does not behave like a live measurement (not
+proven). The metric type is also ambiguous — whether `hrvValue` is RMSSD, SDNN,
+or a vendor index is unknown, and the ring reports `cvrrValue` (CVRR) separately,
+so mapping `hrvValue` onto a specific standard type risks mislabelling it.
+
+**Respiratory rate — calculated, not measured.** Observed: the stored value is
+approximately heart-rate / 5 and constant for a given heart rate across the 215
+records, consistent with a derived figure rather than an independent measurement.
+
+**Consequence for the Health Connect integration (project decision).** The
+RingBridge client writes heart rate and SpO2 only. Blood pressure is excluded for
+weak accuracy; HRV and respiratory rate are excluded because their stored values
+do not behave like independent measurements. The empirical patterns above are
+recorded in the client's `HealthConnectWriter` comments.
+
 ## What is confirmed, inferred, and open
 
 **Confirmed by test**
