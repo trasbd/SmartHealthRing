@@ -1,10 +1,13 @@
-# R99 Smart Ring – Python + Android Tools
+# RingBridge – R99 Smart Ring Android App and Python Tools
 
-This repository contains **reverse-engineered tools** for interacting with an **R99  Smart Ring** (the type commonly used with the *SmartHealth* / *RWFit* style apps).
+This repository contains **reverse-engineered tools** for the **R99 smart ring** (firmware model **R11M**),
+which is normally used with the *SmartHealth* app. The ring can be read over Bluetooth Low Energy (BLE)
+without the vendor app.
 
 It includes:
+- 📱 **RingBridge**, an Android app (Kotlin / Jetpack Compose) that syncs sleep, heart rate and blood oxygen (SpO₂) from the ring to **Health Connect**
 - 🐍 **Python code** for connecting to the ring over BLE, sending commands, and decoding raw health data
-- 📱 **An Android app** (Kotlin / Jetpack Compose) used for BLE experimentation, debugging, and eventual Health Connect integration
+- 🔬 **Firmware notes** on the ring's JieLi AC632N chip and HX3605 / HX330X optical sensor, in [`firmware_analysis.md`](firmware_analysis.md)
 
 > ⚠️ **Disclaimer**
 >
@@ -32,9 +35,10 @@ The Python code focuses on **low-level BLE protocol handling**, closely mirrorin
 
 - Sleep sessions
 - Historical health records (steps, HR, SpO₂, respiration, HRV, CVRR, temperature)
-- Device capability flags
+- Device capability flags (in the older `old/ring3.py` client)
 
-Capability decoding is handled via a direct bit-mapping table extracted from the app logic.
+Capability decoding is handled via a direct bit-mapping table extracted from the app logic,
+in `old/capabilities.py`.
 
 The main BLE client and health parsing logic live in `ring4.py`.
 
@@ -48,7 +52,7 @@ The main BLE client and health parsing logic live in `ring4.py`.
 Install dependencies:
 
 ```bash
-pip install bleak
+pip install -r requirements.txt
 ```
 
 ---
@@ -77,23 +81,56 @@ asyncio.run(main())
 
 ## Android App
 
-The Android project exists primarily as a **development + validation tool**.
+RingBridge reads the history stored on the ring and saves it to Health Connect, where other health apps
+can use it. It also keeps debugging tools, such as a live log and buttons for single commands.
 
-### Current Goals
+### Features
 
-- BLE connection testing on real Android hardware
-- Live inspection of notifications and frames
-- Health Connect integration (in progress)
-- UI for triggering commands and viewing parsed output
+- Background sync every 1, 5, 15, 30 or 60 minutes, or off (30 minutes by default), and a **Sync Now** button
+- Sleep sessions with sleep stages
+- Heart rate and SpO₂ history, and live heart rate measurement
+- Ring battery level
+- A sync log, and a log of values that could not be saved
+
+### Health Connect Status
+
+| Data | Decoded from the ring | Saved to Health Connect |
+|---|---|---|
+| Sleep and sleep stages | Yes | Yes |
+| Heart rate (history and live) | Yes | Yes |
+| Blood oxygen (SpO₂) | Yes | Yes |
+| Heart rate variability (HRV) | Yes | No, turned off |
+| Respiratory rate | Yes | No, turned off |
+| Steps | Yes | Not implemented |
+| Temperature | Yes | Not implemented |
+
+HRV and respiratory rate are turned off because the stored values do not look like real measurements.
+Across 215 records, HRV always stayed between 37 and 46 with no link to heart rate, and each repeated
+heart rate always came with the same respiratory rate. SpO₂ is saved, but it shows a similar pattern that
+is not yet explained.
+
+> ⚠️ **Synced data is deleted from the ring**
+>
+> After the app saves history to Health Connect or to its skipped-records log, it deletes that history from
+> the ring. This includes values that are not saved, such as steps, HRV and temperature, and the vendor app
+> can no longer download them. The accuracy of the ring has not been assessed, and the data is not suitable
+> for medical use.
+
+### Requirements
+
+- Android **14** or newer, with Bluetooth
+- An R99 ring. Other models have not been tested
+- The Bluetooth address of the ring, set as `RING_MAC` in
+  [`RingBridgeApplication.kt`](RingBridge/app/src/main/java/com/trasbd/ringbridge/RingBridgeApplication.kt)
+  before building. The app does not scan for rings yet
 
 ### Tech Stack
 
 - Kotlin
 - Jetpack Compose
 - Android BLE APIs
-- Health Connect (WIP)
-
-This app is intentionally simple and debug-oriented.
+- Health Connect
+- WorkManager (background sync)
 
 ### Getting the Code
 
@@ -110,7 +147,8 @@ If you already cloned it and that folder is empty or missing:
 git submodule update --init
 ```
 
-Then open the `RingBridge/` folder in Android Studio.
+Then open the `RingBridge/` folder in Android Studio, set `RING_MAC`, and run the app. No prebuilt APK is
+available yet.
 
 ---
 
