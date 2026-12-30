@@ -2,10 +2,8 @@ package com.trasbd.ringbridge.healthconnect
 
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
-import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Device.Companion.TYPE_RING
@@ -15,27 +13,21 @@ import com.trasbd.lib.ILogger
 import com.trasbd.lib.LogFile
 // CHANGED: moved from this package to the shared library, so now it needs an import.
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
+import com.trasbd.lib.healthconnect.HealthConnectServiceBase
 import com.trasbd.ringbridge.protocol.HealthSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDateTime
 
-class HealthConnectWriter(
-    private val client: HealthConnectClient,
-    private val logger: ILogger,
+class HealthConnectService(
+    client: HealthConnectClient,
+    logger: ILogger,
     // NEW: where values that can't be saved are kept for review.
-    private val skippedLog: LogFile
-) {
-    // NEW: a companion object holds constants that belong to the class instead of to each copy of
-    // it.
-    private companion object {
-        // NEW: Google says to write at most 1000 records at a time.
-        // https://developer.android.com/health-and-fitness/health-connect/write-data
-        // This is lower because a refused batch is retried one record at a time, and Android also
-        // limits how often an app can write (1000 times per 15 minutes by default).
-        const val INSERT_BATCH_SIZE = 500
-    }
+    skippedLog: LogFile
+): HealthConnectServiceBase(client, "ringbridge", skippedLog, logger) {
+
+    private val ring: Device = Device(TYPE_RING, model = "R99" )
 
     /**
      * True when every record is either in Health Connect or in the skipped log, so the ring's copy
@@ -54,17 +46,10 @@ class HealthConnectWriter(
         }
     }
 
-    // CHANGED: records used to have no ID, so if saving worked but the delete didn't, the next sync
-    // saved them again.
-    // The same reading always gets the same ID, so saving it twice does not create a duplicate.
-    // A higher version replaces the saved record.
-    private fun metadata(kind: String, startMillis: Long, version: Long = 0) =
-        Metadata.autoRecorded(Device(TYPE_RING), "ringbridge-$kind-$startMillis", version)
-
     // CHANGED: here and below, metadata(...) replaces "val meta", because each record needs its own
     // ID.
     private suspend fun writeLiveHR(data: HealthSession.LiveHRSession): Boolean {
-        val record = data.toHeartRateRecord(metadata("live-hr", data.startTime.toEpochMilli()))
+        val record = data.toHeartRateRecord(metadata(ring,"live-hr", data.startTime.toEpochMilli()))
         return postToHealthConnect(listOf(record))
     }
 
@@ -105,12 +90,12 @@ class HealthConnectWriter(
                 // do not follow that pattern.
                 add("blood oxygen", session.ooValue) {
                     OxygenSaturationRecord(
-                        start, null, Percentage(session.ooValue.toDouble()), metadata("spo2", session.startTime)
+                        start, null, Percentage(session.ooValue.toDouble()), metadata(ring,"spo2", session.startTime)
                     )
                 }
                 add("heart rate", session.heartValue) {
                     val samples = listOf(HeartRateRecord.Sample(start, session.heartValue.toLong()))
-                    HeartRateRecord(start, null, end, null, samples, metadata("hr", session.startTime))
+                    HeartRateRecord(start, null, end, null, samples, metadata(ring,"hr", session.startTime))
                 }
                 // CHANGED: HRV (heart rate variability) was saved here and is now commented out. In 215
                 // records it always stayed between 37 and 46 with no link to heart rate, so it does not
@@ -190,7 +175,7 @@ class HealthConnectWriter(
                         sessionEnd,
                         null,
                         // If the ring later reports the same sleep as longer, the longer one wins
-                        metadata("sleep", session.startTime, version = session.endTime),
+                        metadata(ring,"sleep", session.startTime, version = session.endTime),
                         null,
                         null,
                         stages
@@ -210,17 +195,8 @@ class HealthConnectWriter(
         return postToHealthConnect(sessions) || skipped.isNotEmpty()
     }
 
-    /** Written before anything is deleted from the ring. If this throws, the ring keeps its copy. */
-    private suspend fun logSkipped(entries: List<String>) {
-        if (entries.isEmpty()) return
-        // NEW: writes the file on a background thread so the screen doesn't stutter, and waits for
-        // it.
-        withContext(Dispatchers.IO) {
-            val time = LocalDateTime.now().withNano(0)
-            entries.forEach { skippedLog.append("$time $it") }
-        }
-        logger.w("RingBridge", "⚠️ ${entries.size} records had values that were skipped, see Skipped records")
-    }
+
+
 
     private suspend fun postToHealthConnect(records: List<Record>): Boolean {
         if (records.isEmpty()) {
@@ -231,7 +207,7 @@ class HealthConnectWriter(
         try {
             // CHANGED: saved in batches, since the ring may hold many records after a long gap.
             // sumOf adds up how many each batch saved, so refused records aren't counted as posted.
-            val posted = records.chunked(INSERT_BATCH_SIZE).sumOf { insertBatch(it) }
+            val posted = records.chunked(INSERT_BATCH_SIZE).sumOf { saveEach (records = { it }) }
             logger.i("RingBridge", "✅ Posted $posted of ${records.size} records")
 
 
@@ -242,29 +218,6 @@ class HealthConnectWriter(
 
         return true
 
-    }
-
-    // NEW: Health Connect saves all of a batch or none of it. If it refuses one, this finds the bad
-    // record.
-    /** Returns how many records were saved. Refused ones go to the skipped log. */
-    private suspend fun insertBatch(batch: List<Record>): Int {
-        try {
-            client.insertRecords(batch)
-            return batch.size
-        } catch (e: IllegalArgumentException) {
-            // Something in the batch was refused. Save the others and log the refused ones.
-            logger.w("RingBridge", "Batch refused, saving one at a time", e)
-            var saved = 0
-            batch.forEach { record ->
-                try {
-                    client.insertRecords(listOf(record))
-                    saved++
-                } catch (e: IllegalArgumentException) {
-                    logSkipped(listOf("REFUSED by Health Connect: ${e.message} | $record"))
-                }
-            }
-            return saved
-        }
     }
 
 }

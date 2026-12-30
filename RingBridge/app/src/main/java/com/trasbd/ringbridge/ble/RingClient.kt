@@ -16,7 +16,7 @@ import androidx.annotation.RequiresPermission
 import com.trasbd.lib.ILogger
 import com.trasbd.ringbridge.ble.FrameCodec.buildBe94Frame
 import com.trasbd.ringbridge.ble.FrameCodec.reassembleFrame
-import com.trasbd.ringbridge.healthconnect.HealthConnectWriter
+import com.trasbd.ringbridge.healthconnect.HealthConnectService
 import com.trasbd.ringbridge.protocol.BleTime
 import com.trasbd.ringbridge.protocol.HealthSession
 import com.trasbd.ringbridge.protocol.HealthType
@@ -44,7 +44,7 @@ import java.util.UUID
 class RingClient(
     private val context: Context,
     private val mac: String,
-    private val healthWriter: HealthConnectWriter,
+    private val healthService: HealthConnectService,
     private val logger: ILogger,
     private val scope: CoroutineScope
 ) {
@@ -749,7 +749,7 @@ class RingClient(
 
         // CHANGED: same rule as your "if (healthWriter.write(data))", turned around: stop here if
         // nothing was saved, otherwise go on to the deletes.
-        if (!healthWriter.write(data)) return TransferResult.EMPTY
+        if (!healthService.write(data)) return TransferResult.EMPTY
 
         // NEW: orEmpty() gives an empty list when type is null, so live data deletes nothing. map
         // collects one Deferred for each delete, and awaitAll() below waits for all of them.

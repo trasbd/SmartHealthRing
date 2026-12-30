@@ -8,7 +8,7 @@ import com.trasbd.lib.LogFile
 import com.trasbd.lib.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.ringbridge.ble.RingClient
-import com.trasbd.ringbridge.healthconnect.HealthConnectWriter
+import com.trasbd.ringbridge.healthconnect.HealthConnectService
 import com.trasbd.ringbridge.sync.SyncManager
 import com.trasbd.ringbridge.sync.SyncScheduler
 import com.trasbd.ringbridge.sync.SyncSettings
@@ -52,7 +52,7 @@ class RingBridgeApplication : Application() {
         RingClient(
             this,
             RING_MAC,
-            HealthConnectWriter(healthConnectClient, logger, skippedLog),
+            HealthConnectService(healthConnectClient, logger, skippedLog),
             logger,
             scope
         )
