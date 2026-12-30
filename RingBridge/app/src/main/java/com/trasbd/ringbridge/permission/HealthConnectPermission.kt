@@ -9,6 +9,7 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 import com.trasbd.lib.permission.HealthConnectPermissionModel
 import com.trasbd.lib.ILogger
 
@@ -21,8 +22,8 @@ class HealthConnectPermission(
 ) : HealthConnectPermissionModel(
     context, setOf(
         // Steps
-//        HealthPermission.getReadPermission(StepsRecord::class),
-//        HealthPermission.getWritePermission(StepsRecord::class),
+        HealthPermission.getReadPermission<StepsRecord>(),
+        HealthPermission.getWritePermission< StepsRecord>(),
 
         // Heart rate
 //        HealthPermission.getReadPermission(HeartRateRecord::class),
