@@ -1,31 +1,35 @@
 package com.trasbd.ringbridge.healthconnect
 
+// CHANGED: moved from this package to the shared library, so now it needs an import.
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Device.Companion.TYPE_RING
 import androidx.health.connect.client.units.Percentage
+import com.trasbd.lib.healthconnect.HealthConnectServiceBase
+import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.log.fileLogger.LogFile
-// CHANGED: moved from this package to the shared library, so now it needs an import.
-import com.trasbd.lib.healthconnect.HealthConnectWriteException
-import com.trasbd.lib.healthconnect.HealthConnectServiceBase
-import com.trasbd.ringbridge.protocol.HealthSession
 import com.trasbd.ringbridge.BuildConfig
+import com.trasbd.ringbridge.protocol.HealthSession
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class HealthConnectService(
     client: HealthConnectClient,
     logger: ILogger,
     // NEW: where values that can't be saved are kept for review.
     skippedLog: LogFile
-): HealthConnectServiceBase(client, "ringbridge", skippedLog, logger) {
+) : HealthConnectServiceBase(client, "ringbridge", skippedLog, logger) {
 
     override val packageName: String = BuildConfig.APPLICATION_ID
-    private val ring: Device = Device(TYPE_RING, model = "R99" )
+    private val ring: Device = Device(TYPE_RING, model = "R99")
 
     /**
      * True when every record is either in Health Connect or in the skipped log, so the ring's copy
@@ -47,7 +51,8 @@ class HealthConnectService(
     // CHANGED: here and below, metadata(...) replaces "val meta", because each record needs its own
     // ID.
     private suspend fun writeLiveHR(data: HealthSession.LiveHRSession): Boolean {
-        val record = data.toHeartRateRecord(metadata(ring,"live-hr", data.startTime.toEpochMilli()))
+        val record =
+            data.toHeartRateRecord(metadata(ring, "live-hr", data.startTime.toEpochMilli()))
         return saveEach { listOf(record) }
     }
 
@@ -55,19 +60,22 @@ class HealthConnectService(
         val records = mutableListOf<Record>()
         val skipped = mutableListOf<String>()
         val now = Instant.now()
+        val cachedStoredSteps = mutableMapOf<LocalDate, List<StepsRecord>>()
 
-        data.data.forEach { session ->
-            val start = Instant.ofEpochMilli(session.startTime)
-            val end = Instant.ofEpochMilli(session.startTime + 1)
+        // Sort needed for steps logic
+        data.data.sortedBy { it.startTime }.forEach { session ->
+            val sessionTime = Instant.ofEpochMilli(session.startTime)
+            //val end = Instant.ofEpochMilli(session.startTime + 1)
+            val sessionOffset = ZoneId.systemDefault().rules.getOffset(sessionTime)
             // NEW: why values in this record were skipped. Empty means it was all fine.
             val problems = mutableListOf<String>()
 
             // CHANGED: each value is tried on its own. Building a record with a bad value throws an
             // error, which used to stop the whole save, so one bad record blocked every later sync.
             // Health Connect decides what is valid, so its limits don't have to be copied here.
-            fun add(name: String, value: Int, record: () -> Record) {
+            fun <T : Number> add(name: String, value: T, record: () -> Record) {
                 // The ring sends 0 for "not measured", but Health Connect accepts 0 for some types
-                if (value == 0) {
+                if (value.toLong() == 0L) {
                     problems.add("$name not measured")
                     return
                 }
@@ -78,7 +86,7 @@ class HealthConnectService(
                 }
             }
 
-            if (end < now) {
+            if (sessionTime < now) {
                 // CHANGED: the { } block builds the record, but it only runs when add() calls
                 // record(). That puts it inside the try, so add() can catch the error.
                 // CHANGED: blood oxygen (SpO2) is saved again after being commented out for a short time.
@@ -88,13 +96,25 @@ class HealthConnectService(
                 // do not follow that pattern.
                 add("blood oxygen", session.ooValue) {
                     OxygenSaturationRecord(
-                        start, null, Percentage(session.ooValue.toDouble()), metadata(ring,"spo2", session.startTime)
+                        sessionTime,
+                        sessionOffset,
+                        Percentage(session.ooValue.toDouble()),
+                        metadata(ring, "spo2", session.startTime)
                     )
                 }
                 add("heart rate", session.heartValue) {
-                    val samples = listOf(HeartRateRecord.Sample(start, session.heartValue.toLong()))
-                    HeartRateRecord(start, null, end, null, samples, metadata(ring,"hr", session.startTime))
+                    val samples =
+                        listOf(HeartRateRecord.Sample(sessionTime, session.heartValue.toLong()))
+                    HeartRateRecord(
+                        sessionTime,
+                        sessionOffset,
+                        sessionTime,
+                        sessionOffset,
+                        samples,
+                        metadata(ring, "hr", session.startTime)
+                    )
                 }
+
                 // CHANGED: HRV (heart rate variability) was saved here and is now commented out. In 215
                 // records it always stayed between 37 and 46 with no link to heart rate, so it does not
                 // look like a real measurement, although this is not proven. The value is still decoded in
@@ -115,8 +135,57 @@ class HealthConnectService(
                 //         start, null, session.respiratoryRateValue.toDouble(), metadata("resp", session.startTime)
                 //     )
                 // }
-            // CHANGED: records dated in the future used to be dropped silently, then deleted from
-            // the ring.
+
+
+                val sessionStepsTotal: Long = session.stepValue.toLong()
+                val sessionDate: LocalDate = sessionTime.atZone(sessionOffset).toLocalDate()
+                val dayStart: Instant = sessionDate.atStartOfDay(sessionOffset).toInstant()
+
+                val storedStepsDay = cachedStoredSteps.getOrPut(sessionDate) {
+                    readDayRecords<StepsRecord>(sessionDate)
+                }
+
+                // Combine Health Connect records + pending records in memory for this date
+                val todayRecords: List<StepsRecord> = (
+                        storedStepsDay + records.filterIsInstance<StepsRecord>()
+                        ).filter { record ->
+                        val offset = record.endZoneOffset ?: sessionOffset
+                        record.endTime.atZone(offset).toLocalDate().isEqual(sessionDate)
+                    }
+
+                // 1. Sum all steps already reported by your app today
+                val alreadyRecordedSteps: Long = todayRecords.sumOf { it.count }
+
+                // 2. Find the latest endTime today so the new window picks up right where the last one left off
+                val latestRecordToday: StepsRecord? = todayRecords.maxByOrNull { it.endTime }
+
+                val stepsStart: Instant = latestRecordToday?.endTime ?: dayStart
+                val stepsStartOffset: ZoneOffset = latestRecordToday?.endZoneOffset ?: sessionOffset
+
+                // 3. Calculate the net new steps (guarding against ring counter resets)
+                val netSteps: Long = if (sessionStepsTotal >= alreadyRecordedSteps) {
+                    sessionStepsTotal - alreadyRecordedSteps
+                } else {
+                    sessionStepsTotal // Ring reset midday, treat current reading as new steps
+                }
+
+                // 4. Add the delta record if valid
+                if (netSteps > 0L && stepsStart.isBefore(sessionTime)) {
+                    add("Steps", netSteps) {
+                        StepsRecord(
+                            startTime = stepsStart,
+                            startZoneOffset = stepsStartOffset,
+                            endTime = sessionTime,
+                            endZoneOffset = sessionOffset,
+                            count = netSteps,
+                            metadata = metadata(ring, "steps", sessionTime)
+                        )
+                    }
+                }
+
+
+                // CHANGED: records dated in the future used to be dropped silently, then deleted from
+                // the ring.
             } else problems.add("time is in the future")
 
             if (problems.isNotEmpty()) {
@@ -173,7 +242,7 @@ class HealthConnectService(
                         sessionEnd,
                         null,
                         // If the ring later reports the same sleep as longer, the longer one wins
-                        metadata(ring,"sleep", session.startTime, version = session.endTime),
+                        metadata(ring, "sleep", session.startTime, version = session.endTime),
                         null,
                         null,
                         stages
@@ -190,7 +259,7 @@ class HealthConnectService(
         }
 
         logSkipped(skipped)
-        return saveEach{sessions}   || skipped.isNotEmpty()
+        return saveEach { sessions } || skipped.isNotEmpty()
     }
 
 }
