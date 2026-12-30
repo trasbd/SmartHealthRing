@@ -7,18 +7,14 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Device.Companion.TYPE_RING
-import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Percentage
-import com.trasbd.lib.ILogger
-import com.trasbd.lib.LogFile
+import com.trasbd.lib.log.ILogger
+import com.trasbd.lib.log.fileLogger.LogFile
 // CHANGED: moved from this package to the shared library, so now it needs an import.
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.lib.healthconnect.HealthConnectServiceBase
 import com.trasbd.ringbridge.protocol.HealthSession
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
-import java.time.LocalDateTime
 
 class HealthConnectService(
     client: HealthConnectClient,
@@ -50,7 +46,7 @@ class HealthConnectService(
     // ID.
     private suspend fun writeLiveHR(data: HealthSession.LiveHRSession): Boolean {
         val record = data.toHeartRateRecord(metadata(ring,"live-hr", data.startTime.toEpochMilli()))
-        return postToHealthConnect(listOf(record))
+        return saveEach { listOf(record) }
     }
 
     private suspend fun writeHealth(data: HealthSession.HealthHistoryResult): Boolean {
@@ -129,7 +125,7 @@ class HealthConnectService(
         logSkipped(skipped)
         // CHANGED: also true if everything was skipped. It's all in the log by then, so it can be
         // deleted.
-        return postToHealthConnect(records) || skipped.isNotEmpty()
+        return saveEach { records } || skipped.isNotEmpty()
     }
 
     private suspend fun writeSleep(data: HealthSession.SleepResult): Boolean {
@@ -192,32 +188,7 @@ class HealthConnectService(
         }
 
         logSkipped(skipped)
-        return postToHealthConnect(sessions) || skipped.isNotEmpty()
-    }
-
-
-
-
-    private suspend fun postToHealthConnect(records: List<Record>): Boolean {
-        if (records.isEmpty()) {
-            logger.w("RingBridge", "⚠️ No records to insert")
-            return false
-        }
-
-        try {
-            // CHANGED: saved in batches, since the ring may hold many records after a long gap.
-            // sumOf adds up how many each batch saved, so refused records aren't counted as posted.
-            val posted = records.chunked(INSERT_BATCH_SIZE).sumOf { saveEach (records = { it }) }
-            logger.i("RingBridge", "✅ Posted $posted of ${records.size} records")
-
-
-        } catch (e: Exception) {
-            logger.e("RingBridge", "❌ Health Connect insert failed", e)
-            throw HealthConnectWriteException("Insert failed", e)
-        }
-
-        return true
-
+        return saveEach{sessions}   || skipped.isNotEmpty()
     }
 
 }
