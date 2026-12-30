@@ -13,7 +13,7 @@ import android.content.Context
 import android.content.Context.BLUETOOTH_SERVICE
 import android.os.SystemClock
 import androidx.annotation.RequiresPermission
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.ringbridge.ble.FrameCodec.buildBe94Frame
 import com.trasbd.ringbridge.ble.FrameCodec.reassembleFrame
 import com.trasbd.ringbridge.healthconnect.HealthConnectService

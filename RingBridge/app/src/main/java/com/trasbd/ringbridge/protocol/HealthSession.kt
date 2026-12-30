@@ -3,7 +3,7 @@
 package com.trasbd.ringbridge.protocol
 
 import androidx.health.connect.client.records.SleepSessionRecord
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.ringbridge.ble.RingClient
 import java.text.SimpleDateFormat
 import java.time.Instant

@@ -1,7 +1,7 @@
 package com.trasbd.ringbridge.protocol
 
 import android.content.Context
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.utilities.getLifecycleScope
 import com.trasbd.ringbridge.ble.RingClient
 import kotlinx.coroutines.MainScope

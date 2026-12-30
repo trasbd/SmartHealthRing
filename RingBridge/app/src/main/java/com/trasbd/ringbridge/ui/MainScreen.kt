@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 // CHANGED: switched from PermissionCard to PermissionCards so granted and UNKNOWN permission cards are hidden.
 import com.trasbd.lib.ui.card.PermissionCards
 import com.trasbd.lib.ui.model.PermissionUiModel
-import com.trasbd.lib.uiLogger.LogConsole
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.uiLogger.LogConsole
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.ringbridge.ui.card.RingStatusCard
 import com.trasbd.ringbridge.ui.card.SyncCard
 import com.trasbd.ringbridge.ui.model.RingUiModel

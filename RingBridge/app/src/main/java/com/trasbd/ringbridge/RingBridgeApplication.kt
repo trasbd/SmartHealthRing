@@ -2,10 +2,10 @@ package com.trasbd.ringbridge
 
 import android.app.Application
 import androidx.health.connect.client.HealthConnectClient
-import com.trasbd.lib.CompositeLogger
-import com.trasbd.lib.FileLogger
-import com.trasbd.lib.LogFile
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.CompositeLogger
+import com.trasbd.lib.log.fileLogger.FileLogger
+import com.trasbd.lib.log.fileLogger.LogFile
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.ringbridge.ble.RingClient
 import com.trasbd.ringbridge.healthconnect.HealthConnectService

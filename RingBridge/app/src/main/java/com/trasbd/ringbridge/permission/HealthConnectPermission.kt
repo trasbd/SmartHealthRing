@@ -11,7 +11,7 @@ import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import com.trasbd.lib.permission.HealthConnectPermissionModel
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 
 class HealthConnectPermission(
     context: Context,
