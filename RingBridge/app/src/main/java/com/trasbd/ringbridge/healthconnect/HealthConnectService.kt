@@ -14,6 +14,7 @@ import com.trasbd.lib.log.fileLogger.LogFile
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.lib.healthconnect.HealthConnectServiceBase
 import com.trasbd.ringbridge.protocol.HealthSession
+import com.trasbd.ringbridge.BuildConfig
 import java.time.Instant
 
 class HealthConnectService(
@@ -23,6 +24,7 @@ class HealthConnectService(
     skippedLog: LogFile
 ): HealthConnectServiceBase(client, "ringbridge", skippedLog, logger) {
 
+    override val packageName: String = BuildConfig.APPLICATION_ID
     private val ring: Device = Device(TYPE_RING, model = "R99" )
 
     /**
