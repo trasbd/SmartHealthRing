@@ -2,13 +2,13 @@ package com.trasbd.ringbridge
 
 import android.app.Application
 import androidx.health.connect.client.HealthConnectClient
-import com.trasbd.lib.CompositeLogger
-import com.trasbd.lib.FileLogger
-import com.trasbd.lib.LogFile
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.CompositeLogger
+import com.trasbd.lib.log.fileLogger.FileLogger
+import com.trasbd.lib.log.fileLogger.LogFile
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.ringbridge.ble.RingClient
-import com.trasbd.ringbridge.healthconnect.HealthConnectWriter
+import com.trasbd.ringbridge.healthconnect.HealthConnectService
 import com.trasbd.ringbridge.sync.SyncManager
 import com.trasbd.ringbridge.sync.SyncScheduler
 import com.trasbd.ringbridge.sync.SyncSettings
@@ -48,17 +48,19 @@ class RingBridgeApplication : Application() {
 
     val healthConnectClient by lazy { HealthConnectClient.getOrCreate(this) }
 
+    val syncSettings by lazy { SyncSettings(this) }
+
     val ring by lazy {
         RingClient(
             this,
             RING_MAC,
-            HealthConnectWriter(healthConnectClient, logger, skippedLog),
+            // CHANGED: pass syncSettings so HealthConnectService can persist the last step checkpoint.
+            HealthConnectService(healthConnectClient, logger, skippedLog, syncSettings),
             logger,
             scope
         )
     }
 
-    val syncSettings by lazy { SyncSettings(this) }
     val syncManager by lazy { SyncManager(this) }
 
     /** Number of app screens that exist. While there is one, a sync leaves the ring connected. */

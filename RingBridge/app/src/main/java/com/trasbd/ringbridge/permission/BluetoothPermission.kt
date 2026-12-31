@@ -4,7 +4,7 @@ import android.Manifest
 import android.content.Context
 import androidx.activity.result.ActivityResultLauncher
 import com.trasbd.lib.permission.BluetoothPermissionModel
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 
 // CHANGED: takes ILogger instead of UiLogger, so these lines reach the log file too.
 class BluetoothPermission(

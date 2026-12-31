@@ -19,7 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
-import com.trasbd.lib.LogFile
+import com.trasbd.lib.log.fileLogger.LogFile
 import com.trasbd.lib.permission.PermissionModel
 // CHANGED: these two moved from ringbridge.ui to the shared library.
 import com.trasbd.lib.ui.model.PermissionUiModel

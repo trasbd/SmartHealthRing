@@ -18,10 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 // CHANGED: these two moved from ringbridge.ui to the shared library.
-import com.trasbd.lib.ui.card.PermissionCard
+// CHANGED: switched from PermissionCard to PermissionCards so granted and UNKNOWN permission cards are hidden.
+import com.trasbd.lib.ui.card.PermissionCards
 import com.trasbd.lib.ui.model.PermissionUiModel
-import com.trasbd.lib.uiLogger.LogConsole
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.uiLogger.LogConsole
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.ringbridge.ui.card.RingStatusCard
 import com.trasbd.ringbridge.ui.card.SyncCard
 import com.trasbd.ringbridge.ui.model.RingUiModel
@@ -58,18 +59,12 @@ fun MainScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PermissionCard(
-                            "Bluetooth Permission",
-                            blePermission,
-                            Modifier.weight(1f)
-                        )
-                        PermissionCard(
-                            "HealthConnect Permissions",
-                            healthConnectPermission,
-                            Modifier.weight(1f)
-                        )
-                    }
+                    // CHANGED: replaced the manual Row of PermissionCard calls with PermissionCards
+                    // so cards are hidden once granted (and while UNKNOWN before onResume calls update()).
+                    PermissionCards(
+                        "Bluetooth Permission" to blePermission,
+                        "HealthConnect Permissions" to healthConnectPermission
+                    )
                     Row {
                         RingStatusCard(
                             ringUiModel,
