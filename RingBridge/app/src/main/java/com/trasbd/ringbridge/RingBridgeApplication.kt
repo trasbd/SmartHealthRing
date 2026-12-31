@@ -48,17 +48,19 @@ class RingBridgeApplication : Application() {
 
     val healthConnectClient by lazy { HealthConnectClient.getOrCreate(this) }
 
+    val syncSettings by lazy { SyncSettings(this) }
+
     val ring by lazy {
         RingClient(
             this,
             RING_MAC,
-            HealthConnectService(healthConnectClient, logger, skippedLog),
+            // CHANGED: pass syncSettings so HealthConnectService can persist the last step checkpoint.
+            HealthConnectService(healthConnectClient, logger, skippedLog, syncSettings),
             logger,
             scope
         )
     }
 
-    val syncSettings by lazy { SyncSettings(this) }
     val syncManager by lazy { SyncManager(this) }
 
     /** Number of app screens that exist. While there is one, a sync leaves the ring connected. */

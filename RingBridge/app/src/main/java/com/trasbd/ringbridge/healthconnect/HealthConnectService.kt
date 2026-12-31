@@ -16,6 +16,7 @@ import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.log.fileLogger.LogFile
 import com.trasbd.ringbridge.BuildConfig
 import com.trasbd.ringbridge.protocol.HealthSession
+import com.trasbd.ringbridge.sync.SyncSettings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,7 +26,9 @@ class HealthConnectService(
     client: HealthConnectClient,
     logger: ILogger,
     // NEW: where values that can't be saved are kept for review.
-    skippedLog: LogFile
+    skippedLog: LogFile,
+    // NEW: persists the last processed health record timestamp and raw cumulative stepValue across syncs.
+    private val syncSettings: SyncSettings
 ) : HealthConnectServiceBase(client, "ringbridge", skippedLog, logger) {
 
     override val packageName: String = BuildConfig.APPLICATION_ID
@@ -61,6 +64,10 @@ class HealthConnectService(
         val skipped = mutableListOf<String>()
         val now = Instant.now()
         val cachedStoredSteps = mutableMapOf<LocalDate, List<StepsRecord>>()
+        // CHANGED: seed step tracking from persisted SyncSettings state instead of an in-memory-only
+        // map so both zero-step gaps and midday ring resets are handled accurately across syncs.
+        var lastStepState = syncSettings.getLastStepState()
+        var latestCheckpoint: SyncSettings.StepCheckpoint? = null
 
         // Sort needed for steps logic
         data.data.sortedBy { it.startTime }.forEach { session ->
@@ -136,40 +143,47 @@ class HealthConnectService(
                 //     )
                 // }
 
-
                 val sessionStepsTotal: Long = session.stepValue.toLong()
                 val sessionDate: LocalDate = sessionTime.atZone(sessionOffset).toLocalDate()
                 val dayStart: Instant = sessionDate.atStartOfDay(sessionOffset).toInstant()
 
-                val storedStepsDay = cachedStoredSteps.getOrPut(sessionDate) {
-                    readDayRecords<StepsRecord>(sessionDate)
+                // CHANGED: reuse the persisted checkpoint when on the same calendar day so zero-step
+                // records advance the interval start time and post-reset readings compare against the
+                // previous raw ring value. Fall back to Health Connect when no checkpoint exists for
+                // this date (for example on a new day or first run after upgrading).
+                val previousSteps: Long
+                val stepsStart: Instant
+                val stepsStartOffset: ZoneOffset
+
+                val sameDayCheckpoint = lastStepState?.takeIf { it.date.isEqual(sessionDate) }
+                if (sameDayCheckpoint != null) {
+                    previousSteps = sameDayCheckpoint.stepValue
+                    stepsStart = Instant.ofEpochMilli(sameDayCheckpoint.timeMillis)
+                    stepsStartOffset = ZoneId.systemDefault().rules.getOffset(stepsStart)
+                } else {
+                    val storedStepsDay = cachedStoredSteps.getOrPut(sessionDate) {
+                        readDayRecords<StepsRecord>(sessionDate)
+                    }
+                    val todayRecords: List<StepsRecord> = (
+                            storedStepsDay + records.filterIsInstance<StepsRecord>()
+                            ).filter { record ->
+                            val offset = record.endZoneOffset ?: sessionOffset
+                            record.endTime.atZone(offset).toLocalDate().isEqual(sessionDate)
+                        }
+                    previousSteps = todayRecords.sumOf { it.count }
+                    val latestRecordToday: StepsRecord? = todayRecords.maxByOrNull { it.endTime }
+                    stepsStart = latestRecordToday?.endTime ?: dayStart
+                    stepsStartOffset = latestRecordToday?.endZoneOffset ?: sessionOffset
                 }
 
-                // Combine Health Connect records + pending records in memory for this date
-                val todayRecords: List<StepsRecord> = (
-                        storedStepsDay + records.filterIsInstance<StepsRecord>()
-                        ).filter { record ->
-                        val offset = record.endZoneOffset ?: sessionOffset
-                        record.endTime.atZone(offset).toLocalDate().isEqual(sessionDate)
-                    }
-
-                // 1. Sum all steps already reported by your app today
-                val alreadyRecordedSteps: Long = todayRecords.sumOf { it.count }
-
-                // 2. Find the latest endTime today so the new window picks up right where the last one left off
-                val latestRecordToday: StepsRecord? = todayRecords.maxByOrNull { it.endTime }
-
-                val stepsStart: Instant = latestRecordToday?.endTime ?: dayStart
-                val stepsStartOffset: ZoneOffset = latestRecordToday?.endZoneOffset ?: sessionOffset
-
-                // 3. Calculate the net new steps (guarding against ring counter resets)
-                val netSteps: Long = if (sessionStepsTotal >= alreadyRecordedSteps) {
-                    sessionStepsTotal - alreadyRecordedSteps
+                // Calculate the net new steps (guarding against ring counter resets)
+                val netSteps: Long = if (sessionStepsTotal >= previousSteps) {
+                    sessionStepsTotal - previousSteps
                 } else {
                     sessionStepsTotal // Ring reset midday, treat current reading as new steps
                 }
 
-                // 4. Add the delta record if valid
+                // Add the delta record if valid
                 if (netSteps > 0L && stepsStart.isBefore(sessionTime)) {
                     add("Steps", netSteps) {
                         StepsRecord(
@@ -183,6 +197,17 @@ class HealthConnectService(
                     }
                 }
 
+                // NEW: advance the checkpoint for every processed record, including 0-step records,
+                // so the next interval starts at this record instead of spanning a gap.
+                val nextCheckpoint = SyncSettings.StepCheckpoint(
+                    date = sessionDate,
+                    timeMillis = session.startTime,
+                    stepValue = sessionStepsTotal
+                )
+                if (lastStepState == null || session.startTime >= lastStepState.timeMillis) {
+                    lastStepState = nextCheckpoint
+                    latestCheckpoint = nextCheckpoint
+                }
 
                 // CHANGED: records dated in the future used to be dropped silently, then deleted from
                 // the ring.
@@ -195,8 +220,13 @@ class HealthConnectService(
 
         logSkipped(skipped)
         // CHANGED: also true if everything was skipped. It's all in the log by then, so it can be
-        // deleted.
-        return saveEach { records } || skipped.isNotEmpty()
+        // deleted. Persist the step checkpoint only after saving succeeds so a failed insert does
+        // not advance past unsaved records.
+        val saved = saveEach { records } || skipped.isNotEmpty()
+        if (saved && latestCheckpoint != null) {
+            syncSettings.recordLastStepState(latestCheckpoint)
+        }
+        return saved
     }
 
     private suspend fun writeSleep(data: HealthSession.SleepResult): Boolean {

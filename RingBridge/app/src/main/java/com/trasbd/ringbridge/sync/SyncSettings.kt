@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 
 /** The chosen interval and how the last sync went. Survives restarts. */
 class SyncSettings(context: Context) {
@@ -19,9 +20,15 @@ class SyncSettings(context: Context) {
         private const val KEY_LAST_SUCCESS = "last_success"
         private const val KEY_LAST_ATTEMPT = "last_attempt"
         private const val KEY_LAST_RESULT = "last_result"
+        // NEW: persist the last processed health record time and raw daily step counter across syncs.
+        private const val KEY_LAST_STEP_DATE = "last_step_date"
+        private const val KEY_LAST_STEP_TIME = "last_step_time"
+        private const val KEY_LAST_STEP_VALUE = "last_step_value"
     }
 
     data class LastSync(val successAt: Long?, val attemptAt: Long?, val result: String?)
+    // NEW: snapshot of the latest health record used to compute step deltas and interval start times.
+    data class StepCheckpoint(val date: LocalDate, val timeMillis: Long, val stepValue: Long)
 
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
@@ -51,5 +58,23 @@ class SyncSettings(context: Context) {
             putString(KEY_LAST_RESULT, result)
         }
         _lastSync.value = updated
+    }
+
+    // NEW: returns the last persisted step checkpoint, or null if none has been saved yet.
+    fun getLastStepState(): StepCheckpoint? {
+        val dateStr = prefs.getString(KEY_LAST_STEP_DATE, null) ?: return null
+        val timeMillis = prefs.getLong(KEY_LAST_STEP_TIME, 0L)
+        if (timeMillis <= 0L) return null
+        val stepValue = prefs.getLong(KEY_LAST_STEP_VALUE, 0L)
+        return StepCheckpoint(LocalDate.parse(dateStr), timeMillis, stepValue)
+    }
+
+    // NEW: persists the last processed health record timestamp and raw cumulative stepValue.
+    fun recordLastStepState(checkpoint: StepCheckpoint) {
+        prefs.edit {
+            putString(KEY_LAST_STEP_DATE, checkpoint.date.toString())
+            putLong(KEY_LAST_STEP_TIME, checkpoint.timeMillis)
+            putLong(KEY_LAST_STEP_VALUE, checkpoint.stepValue)
+        }
     }
 }
